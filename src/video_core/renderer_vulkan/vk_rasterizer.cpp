@@ -4611,7 +4611,21 @@ void RasterizerVulkan::UpdateVertexInput(Tegra::Engines::Maxwell3D::Regs& regs) 
     auto& dirty{maxwell3d->dirty.flags};
     const bool vertex_input_dirty = dirty[Dirty::VertexInput];
     const bool vertex_buffers_dirty = dirty[VideoCommon::Dirty::VertexBuffers];
-    if (!vertex_input_dirty && !vertex_buffers_dirty) {
+    bool record = vertex_input_dirty || vertex_buffers_dirty;
+    if (!record && !device.IsExtExtendedDynamicStateSupported()) {
+        // Without extended dynamic state the vertex buffer binds carry no strides: only the vertex
+        // input gives them to the host. A stride written alone raises only the vertex buffer flags,
+        // which the buffer cache consumed when it bound this draw's buffers (Pokopia's shadow
+        // casters differ only in stride, and were drawn with the stride of the caster before).
+        for (u32 streams = input_stride_streams; streams != 0; streams &= streams - 1) {
+            const u32 stream = static_cast<u32>(std::countr_zero(streams));
+            if (regs.vertex_streams[stream].stride.Value() != input_strides[stream]) {
+                record = true;
+                break;
+            }
+        }
+    }
+    if (!record) {
         return;
     }
     dirty[Dirty::VertexInput] = false;
@@ -4627,12 +4641,14 @@ void RasterizerVulkan::UpdateVertexInput(Tegra::Engines::Maxwell3D::Regs& regs) 
                                           device.GetMaxVertexInputBindings()));
 
 
+    input_stride_streams = 0;
     for (u32 index = 0; index < max_attributes; ++index) {
         const Maxwell::VertexAttribute attribute{regs.vertex_attrib_format[index]};
         const u32 binding{attribute.buffer};
         if (attribute.constant || binding >= max_bindings) {
             continue;
         }
+        input_stride_streams |= 1U << binding;
         attributes.push_back({
             .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT,
             .pNext = nullptr,
@@ -4647,6 +4663,7 @@ void RasterizerVulkan::UpdateVertexInput(Tegra::Engines::Maxwell3D::Regs& regs) 
     for (u32 binding = 0; binding < max_bindings; ++binding) {
         const auto& input_binding{regs.vertex_streams[binding]};
         const bool is_instanced{regs.vertex_stream_instances.IsInstancingEnabled(binding)};
+        input_strides[binding] = input_binding.stride.Value();
         bindings.push_back({
             .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT,
             .pNext = nullptr,
