@@ -80,12 +80,15 @@ class DriverViewModel : ViewModel() {
     }
 
     fun updateDriverList() {
-        val selectedDriver = GpuDriverHelper.customDriverSettingData
+        // Select by the saved path, not by metadata: a saved path that points elsewhere (a missing
+        // file, or a copy of a listed driver in another folder) must not check a listed entry, or
+        // tapping that entry would do nothing and the path could not be changed here.
+        val savedDriverPath = StringSetting.DRIVER_PATH.getString()
         val systemDriverData = GpuDriverHelper.getSystemDriverInfo()
         val systemDriverTitle = YuzuApplication.appContext.getString(R.string.system_gpu_driver)
         val newDriverList = mutableListOf(
             Driver(
-                selectedDriver == GpuDriverMetadata(),
+                savedDriverPath.isEmpty(),
                 systemDriverTitle,
                 //systemDriverData?.get(0) ?: "",
                 NativeLibrary.getVulkanDriverVersion().takeIf { !it.isNullOrEmpty() } ?: systemDriverTitle,
@@ -93,10 +96,19 @@ class DriverViewModel : ViewModel() {
             )
         )
         driverData.forEach {
-            newDriverList.add(it.second.toDriver(it.second == selectedDriver))
+            newDriverList.add(it.second.toDriver(isSameFile(it.first, savedDriverPath)))
         }
         _driverList.value = newDriverList
         previousDriverPath = StringSetting.DRIVER_PATH.getString()
+    }
+
+    private fun isSameFile(listed: String, saved: String): Boolean {
+        if (saved.isEmpty()) {
+            return false
+        }
+        return listed == saved || runCatching {
+            File(listed).canonicalPath == File(saved).canonicalPath
+        }.getOrDefault(false)
     }
 
     fun onOpenDriverManager(game: Game?) {
