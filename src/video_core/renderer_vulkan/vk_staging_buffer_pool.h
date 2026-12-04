@@ -40,6 +40,11 @@ public:
 
     StagingBufferRef Request(size_t size, MemoryUsage usage, bool deferred = false);
     void FreeDeferred(StagingBufferRef& ref);
+    /// Stamps a pooled buffer with the current tick, so it stays busy until the work recorded
+    /// with it is done.
+    void Touch(const StagingBufferRef& ref);
+    /// While held, a pooled buffer is neither reused nor freed; releasing it stamps it like Touch.
+    void SetMeshHeld(const StagingBufferRef& ref, bool held);
 
     [[nodiscard]] VkBuffer StreamBuf() const noexcept {
         return *stream_buffer;
@@ -62,6 +67,7 @@ private:
         u64 index;
         u64 tick = 0;
         bool deferred{};
+        bool mesh_held{};
 
         StagingBufferRef Ref() const noexcept {
             return {
@@ -96,6 +102,9 @@ private:
 
     StagingBuffersCache& GetCache(MemoryUsage usage);
 
+    /// The pooled entry of `ref`, or null for the stream buffer and unpooled sizes.
+    StagingBuffer* FindEntry(const StagingBufferRef& ref);
+
     void ReleaseCache(MemoryUsage usage);
 
     void ReleaseLevel(StagingBuffersCache& cache, size_t log2);
@@ -118,6 +127,8 @@ private:
     size_t current_delete_level = 0;
     u64 buffer_index = 0;
     u64 unique_ids{};
+    /// Current tick right after the staging cap's last finish.
+    u64 cap_finish_tick{};
 };
 
 } // namespace Vulkan

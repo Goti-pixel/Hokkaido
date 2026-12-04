@@ -89,6 +89,7 @@ add_executable(tests
     video_core/spirv_fragment_shuffle.cpp
     video_core/phi_identity_operand.cpp
     video_core/mesh_fallback.cpp
+    video_core/mesh_buffer_lifetime.cpp
     video_core/multi_range_refresh.cpp
     video_core/command_fetch_order.cpp
     video_core/gpu_written_pages.cpp
