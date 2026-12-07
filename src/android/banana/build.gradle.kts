@@ -40,7 +40,12 @@ android {
     // BuildConfig.APPLICATION_ID is Hokkaido's application ID (LogProvider's authority).
     buildTypes {
         getByName("release") {
-            buildConfigField("String", "APPLICATION_ID", "\"dev.lichii.android\"")
+            val suffix = when {
+                providers.gradleProperty("hokkaidoMaliExperiment").orNull == "true" -> ".mali"
+                providers.gradleProperty("nightly").orNull == "true" -> ".nightly"
+                else -> ""
+            }
+            buildConfigField("String", "APPLICATION_ID", "\"dev.lichii.android$suffix\"")
         }
         create("relWithDebInfo") {
             buildConfigField("String", "APPLICATION_ID", "\"dev.lichii.android.relWithDebInfo\"")

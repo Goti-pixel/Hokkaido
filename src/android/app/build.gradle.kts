@@ -41,6 +41,8 @@ android {
     val isNightly =
         providers.gradleProperty("nightly").orNull?.toBooleanStrictOrNull() ?: false
 
+    val isMaliExperiment = providers.gradleProperty("hokkaidoMaliExperiment").orNull == "true"
+
     buildFeatures {
         viewBinding = true
     }
@@ -135,7 +137,10 @@ android {
                 signingConfigs.getByName("default")
             }
 
-            if (isNightly) {
+            if (isMaliExperiment) {
+                applicationIdSuffix = ".mali"
+                manifestPlaceholders += mapOf("appNameSuffix" to " Mali Experimental")
+            } else if (isNightly) {
                 applicationIdSuffix = ".nightly"
                 manifestPlaceholders += mapOf("appNameSuffix" to " Nightly")
             } else {
@@ -266,7 +271,11 @@ android {
 
     productFlavors.all {
         val currentName = manifestPlaceholders["appNameBase"] as? String ?: "Eden"
-        val suffix = if (isNightly) " Nightly" else ""
+        val suffix = when {
+            isMaliExperiment -> " Mali Experimental"
+            isNightly -> " Nightly"
+            else -> ""
+        }
 
         // apply nightly suffix I/A
         resValue("string", "app_name_suffixed", "$currentName$suffix")
