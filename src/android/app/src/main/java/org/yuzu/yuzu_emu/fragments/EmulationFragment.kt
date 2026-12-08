@@ -66,6 +66,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.yuzu.yuzu_emu.HomeNavigationDirections
+import org.yuzu.yuzu_emu.BuildConfig
 import org.yuzu.yuzu_emu.NativeLibrary
 import org.yuzu.yuzu_emu.R
 import org.yuzu.yuzu_emu.activities.EmulationActivity
@@ -626,6 +627,8 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
             return
         }
 
+        configureMaliUiExperiment()
+
         if (game == null) {
             Log.warning(
                 "[EmulationFragment] Game not yet initialized in onViewCreated - will be set up by async intent handler"
@@ -636,6 +639,43 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
         completeViewSetup()
     }
 
+
+    private var maliUiExperiment: String? = null
+
+    private fun configureMaliUiExperiment() {
+        if (BuildConfig.APPLICATION_ID != "dev.lichii.android.mali") return
+        val directory = requireContext().getExternalFilesDir(null) ?: return
+        val file = File(directory, "mali-ui-test.txt")
+        val mode = try {
+            if (file.length() !in 1L..64L) return
+            file.readText().trim()
+        } catch (_: java.io.IOException) {
+            return
+        }
+        val target = when (mode) {
+            "baseline" -> null
+            "stats-software" -> binding.showStatsOverlayText
+            "soc-software" -> binding.showSocOverlayText
+            "controls-software" -> binding.surfaceInputOverlay
+            "progress-software" -> binding.loadingProgressIndicator
+            "loading-software" -> binding.loadingIndicator
+            else -> {
+                android.util.Log.w("HokkaidoMaliUI", "Unknown diagnostic mode")
+                return
+            }
+        }
+        maliUiExperiment = mode
+        target?.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        logMaliUiEvent("view-created layer=${target?.layerType ?: View.LAYER_TYPE_NONE}")
+    }
+
+    private fun logMaliUiEvent(event: String) {
+        val mode = maliUiExperiment ?: return
+        android.util.Log.i(
+            "HokkaidoMaliUI",
+            "mode=$mode elapsed_ms=${SystemClock.elapsedRealtime()} $event"
+        )
+    }
 
     private fun setupOverlayGamelessEditMode() {
         binding.surfaceInputOverlay.post {
@@ -966,6 +1006,16 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
 
                 updateShowStatsOverlay()
                 updateSocOverlay()
+                if (maliUiExperiment != null) {
+                    logMaliUiEvent(
+                        "emulation-started " +
+                            "workers=${IntSetting.ANDROID_PIPELINE_WORKERS.getInt(false)} " +
+                            "global_workers=${IntSetting.ANDROID_PIPELINE_WORKERS.getInt(true)} " +
+                            "workers_use_global=${NativeConfig.usingGlobal(IntSetting.ANDROID_PIPELINE_WORKERS.key)} " +
+                            "stats_visible=${binding.showStatsOverlayText.visibility == View.VISIBLE} " +
+                            "soc_visible=${binding.showSocOverlayText.visibility == View.VISIBLE}"
+                    )
+                }
 
                 initializeOverlayAutoHide()
 
@@ -1482,6 +1532,8 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     }
 
     override fun onDestroyView() {
+        logMaliUiEvent("view-destroyed")
+        maliUiExperiment = null
         super.onDestroyView()
         amiiboLoadJob?.cancel()
         amiiboLoadJob = null
@@ -1921,11 +1973,13 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        logMaliUiEvent("surface-created")
         // We purposely don't do anything here.
         // All work is done in surfaceChanged, which we are guaranteed to get even for surface creation.
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        logMaliUiEvent("surface-changed width=$width height=$height")
         Log.debug("[EmulationFragment] Surface changed. Resolution: " + width + "x" + height)
         if (!emulationStarted) {
             emulationStarted = true
@@ -1956,6 +2010,7 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        logMaliUiEvent("surface-destroyed")
         if (this::emulationState.isInitialized && !hasNewerEmulationFragment()) {
             emulationState.clearSurface()
         }

@@ -87,7 +87,7 @@ jobs:
       - name: Build APK
         env:
           CCACHE: "true"
-          ORG_GRADLE_PROJECT_hokkaidoMaliExperiment: ${{ github.ref == 'refs/heads/test/mali-low-memory' }}
+          ORG_GRADLE_PROJECT_hokkaidoMaliExperiment: ${{ github.ref == 'refs/heads/test/mali-low-memory' || github.ref == 'refs/heads/test/mali-ui-diagnostics' }}
           CPM_SOURCE_CACHE: ${{ github.workspace }}/.cache/cpm
         run: |
           chmod +x .ci/android/build.sh
